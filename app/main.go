@@ -84,9 +84,9 @@ func main() {
 			}
 		}
 
-		// fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
-		// fmt.Printf("Headers: %+v\n", headers)
-		// fmt.Printf("Body: %s\n", body)
+		fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
+		fmt.Printf("Headers: %+v\n", headers)
+		fmt.Printf("Body: %s\n", body)
 
 		// Handle different routes
 		if after, ok :=strings.CutPrefix(path, "/echo/"); ok  {
