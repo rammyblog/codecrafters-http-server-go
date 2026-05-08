@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"strings"
@@ -30,6 +32,12 @@ func main() {
 		go handleReq(conn)
 	}
 
+}
+
+func check(e error) {
+	if e != nil {
+		panic(e)
+	}
 }
 
 func handleReq(conn net.Conn) {
@@ -94,6 +102,16 @@ func handleReq(conn net.Conn) {
 	fmt.Printf("Headers: %+v\n", headers)
 	fmt.Printf("Body: %s\n", body)
 
+	if subpath, ok := strings.CutPrefix(path, "/files/"); ok {
+		filecontents, filesize := readFile(subpath)
+		if filecontents == "" && filesize == 0 {
+			conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+			return
+		}
+		response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n%s", filesize, filecontents)
+		conn.Write([]byte(response))
+	}
+
 	// Handle different routes
 	if after, ok := strings.CutPrefix(path, "/echo/"); ok {
 		subpath := after
@@ -106,9 +124,43 @@ func handleReq(conn net.Conn) {
 		}
 		response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s", len(userAgent), userAgent)
 		conn.Write([]byte(response))
+
 	} else if path != "/" {
 		conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
 	} else {
 		conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
 	}
+}
+
+func readFile(filename string) (string, int64) {
+	var fileContents string
+	file, err := os.Open(filename)
+	if err != nil {
+		log.Printf("Failed to open file: %s", err)
+		return "", 0
+	}
+
+	fileSize, err := file.Stat()
+
+	if err != nil {
+		log.Printf("Failed to check filesize: %s", err)
+		return "", 0
+
+	}
+
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		fileContents += line
+	}
+	if err := scanner.Err(); err != nil {
+		log.Printf("Failed to reading file: %s", err)
+		return "", 0
+
+	}
+
+	return fileContents, fileSize.Size()
 }
