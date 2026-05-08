@@ -26,7 +26,7 @@ func main() {
 		conn, err := l.Accept()
 		if err != nil {
 			fmt.Println("Error accepting: ", err.Error())
-			continue // Don't exit the whole program on one bad connection
+			continue
 		}
 
 		n, err := conn.Read(tmp)
@@ -37,7 +37,6 @@ func main() {
 
 		requestData := string(tmp[:n])
 
-		// Split into lines
 		lines := strings.Split(requestData, "\r\n")
 		if len(lines) == 0 {
 			conn.Close()
@@ -54,13 +53,14 @@ func main() {
 
 		fmt.Printf("Path requested: %s\n", path)
 
-		if path != "/" {
-			conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+		if strings.Contains(path, "echo") {
+			subpath := strings.Split(path, "/")[2]
+			conn.Write([]byte(fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %v \r\n\r\nabc", len(subpath))))
 		} else {
 			conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
 		}
 
-		conn.Close() // Remember to close the connection!
+		conn.Close()
 	}
 
 }
