@@ -27,8 +27,7 @@ func main() {
 			fmt.Println("Error accepting: ", err.Error())
 			return
 		}
-
-		conn.Close()
+		go handleReq(conn)
 	}
 
 }
