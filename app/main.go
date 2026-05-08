@@ -55,7 +55,8 @@ func main() {
 
 		if strings.Contains(path, "echo") {
 			subpath := strings.Split(path, "/")[2]
-			conn.Write([]byte(fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %v \r\n\r\nabc", len(subpath))))
+			response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s", len(subpath), subpath)
+			conn.Write([]byte(response))
 		} else {
 			conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
 		}
