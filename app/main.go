@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"strings"
@@ -23,29 +22,45 @@ func main() {
 		os.Exit(1)
 	}
 	tmp := make([]byte, 1024)
-
 	for {
 		conn, err := l.Accept()
 		if err != nil {
-			fmt.Println("Error accepting connection: ", err.Error())
-			os.Exit(1)
+			fmt.Println("Error accepting: ", err.Error())
+			continue // Don't exit the whole program on one bad connection
 		}
 
-		_, err = conn.Read(tmp)
+		n, err := conn.Read(tmp)
 		if err != nil {
-			if err != io.EOF {
-				fmt.Println("read error:", err)
-			}
-			break
+			conn.Close()
+			continue
 		}
-		resultSteing := string(tmp)
 
-		path := strings.Split(resultSteing, "\r\n")
-		if len(path) > 0 {
+		requestData := string(tmp[:n])
+
+		// Split into lines
+		lines := strings.Split(requestData, "\r\n")
+		if len(lines) == 0 {
+			conn.Close()
+			continue
+		}
+
+		requestLine := lines[0]
+
+		parts := strings.Split(requestLine, " ")
+		path := ""
+		if len(parts) > 1 {
+			path = parts[1]
+		}
+
+		fmt.Printf("Path requested: %s\n", path)
+
+		if path != "/" {
 			conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
-
+		} else {
+			conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
 		}
-		conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+
+		conn.Close() // Remember to close the connection!
 	}
 
 }
