@@ -57,6 +57,9 @@ func main() {
 			subpath := strings.Split(path, "/")[2]
 			response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s", len(subpath), subpath)
 			conn.Write([]byte(response))
+		} else if path != "/" {
+			conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+
 		} else {
 			conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
 		}
