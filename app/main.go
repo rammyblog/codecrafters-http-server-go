@@ -103,7 +103,7 @@ func handleReq(conn net.Conn) {
 	fmt.Printf("Body: %s\n", body)
 
 	if subpath, ok := strings.CutPrefix(path, "/files/"); ok {
-		filecontents, filesize := readFile(subpath)
+		filecontents, filesize := readFile(fmt.Sprintf("/tmp/data/codecrafters.io/http-server-tester/%s", subpath))
 		if filecontents == "" && filesize == 0 {
 			conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
 			return
