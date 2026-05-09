@@ -289,7 +289,7 @@ func (s *Server) handleResponse(conn net.Conn, resp Response) {
 		resp.body = compressGzip(resp.body)
 	}
 	fmt.Println(s.req.headers)
-	if s.req.headers["Connection"] == "Close" {
+	if strings.ToLower(s.req.headers["Connection"]) == "close" {
 		resp.headers["Connection"] = "Close"
 
 	}
