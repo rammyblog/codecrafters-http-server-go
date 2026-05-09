@@ -288,6 +288,7 @@ func (s *Server) handleResponse(conn net.Conn, resp Response) {
 	if resp.headers["Content-Encoding"] == "gzip" {
 		resp.body = compressGzip(resp.body)
 	}
+	fmt.Println(s.req.headers)
 	if s.req.headers["Connection"] == "Close" {
 		resp.headers["Connection"] = "Close"
 
