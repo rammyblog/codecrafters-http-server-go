@@ -94,6 +94,7 @@ func (s *Server) handleReq(conn net.Conn) {
 
 		method := requestParts[0]
 		path := requestParts[1]
+
 		// version := requestParts[2]
 
 		// Parse headers (skip first line which is request line)
@@ -109,6 +110,10 @@ func (s *Server) handleReq(conn net.Conn) {
 				value := strings.TrimSpace(after)
 				headers[key] = value
 			}
+		}
+
+		if headers["Connection"] == "Close" {
+			defer conn.Close()
 		}
 
 		// fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
