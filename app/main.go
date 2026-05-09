@@ -47,134 +47,136 @@ func main() {
 }
 
 func (s *Server) handleReq(conn net.Conn, wg *sync.WaitGroup) {
-	// defer wg.Done()
-	defer conn.Close()
+
 	tmp := make([]byte, 1024)
-	n, err := conn.Read(tmp)
+	for {
 
-	if err != nil {
-		conn.Close()
-		return
+		n, err := conn.Read(tmp)
 
-	}
+		if err != nil {
+			conn.Close()
+			return
 
-	requestData := string(tmp[:n])
+		}
 
-	// Split request into headers and body
-	parts := strings.Split(requestData, "\r\n\r\n")
-	if len(parts) < 1 {
-		conn.Close()
-		return
-	}
+		requestData := string(tmp[:n])
 
-	headersSection := parts[0]
-	body := ""
-	if len(parts) > 1 {
-		body = parts[1]
-	}
-
-	// Split headers into lines
-	headerLines := strings.Split(headersSection, "\r\n")
-	if len(headerLines) == 0 {
-		conn.Close()
-		return
-	}
-
-	// Parse request line (first line)
-	requestLine := headerLines[0]
-	requestParts := strings.Split(requestLine, " ")
-	if len(requestParts) < 3 {
-		conn.Close()
-		return
-	}
-
-	method := requestParts[0]
-	path := requestParts[1]
-	// version := requestParts[2]
-
-	// Parse headers (skip first line which is request line)
-	headers := make(map[string]string)
-	for i := 1; i < len(headerLines); i++ {
-		line := headerLines[i]
-		if strings.TrimSpace(line) == "" {
+		// Split request into headers and body
+		parts := strings.Split(requestData, "\r\n\r\n")
+		if len(parts) < 1 {
+			conn.Close()
 			return
 		}
-		before, after, ok := strings.Cut(line, ":")
-		if ok {
-			key := strings.TrimSpace(before)
-			value := strings.TrimSpace(after)
-			headers[key] = value
+
+		headersSection := parts[0]
+		body := ""
+		if len(parts) > 1 {
+			body = parts[1]
 		}
-	}
 
-	// fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
-	// fmt.Printf("Headers: %+v\n", headers)
-	// fmt.Printf("Body: %s\n", body)
-
-	if subpath, ok := strings.CutPrefix(path, "/files/"); ok {
-		switch method {
-		case "GET":
-			s.handleResponse(conn, s.serveFile(subpath))
+		// Split headers into lines
+		headerLines := strings.Split(headersSection, "\r\n")
+		if len(headerLines) == 0 {
+			conn.Close()
 			return
-		case "POST":
-			filePath := fmt.Sprintf("%s/%s", strings.TrimRight(s.rootDir, "/"), subpath)
-			err := writeFile(filePath, body)
-			if err != nil {
+		}
+
+		// Parse request line (first line)
+		requestLine := headerLines[0]
+		requestParts := strings.Split(requestLine, " ")
+		if len(requestParts) < 3 {
+			conn.Close()
+			return
+		}
+
+		method := requestParts[0]
+		path := requestParts[1]
+		// version := requestParts[2]
+
+		// Parse headers (skip first line which is request line)
+		headers := make(map[string]string)
+		for i := 1; i < len(headerLines); i++ {
+			line := headerLines[i]
+			if strings.TrimSpace(line) == "" {
+				return
+			}
+			before, after, ok := strings.Cut(line, ":")
+			if ok {
+				key := strings.TrimSpace(before)
+				value := strings.TrimSpace(after)
+				headers[key] = value
+			}
+		}
+
+		// fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
+		// fmt.Printf("Headers: %+v\n", headers)
+		// fmt.Printf("Body: %s\n", body)
+
+		if subpath, ok := strings.CutPrefix(path, "/files/"); ok {
+			switch method {
+			case "GET":
+				s.handleResponse(conn, s.serveFile(subpath))
+				return
+			case "POST":
+				filePath := fmt.Sprintf("%s/%s", strings.TrimRight(s.rootDir, "/"), subpath)
+				err := writeFile(filePath, body)
+				if err != nil {
+					s.handleResponse(conn, Response{
+						statusCode: 500,
+						statusText: "Internal Server Error",
+					})
+					return
+				}
 				s.handleResponse(conn, Response{
-					statusCode: 500,
-					statusText: "Internal Server Error",
+					statusCode: 201,
+					statusText: "Created",
 				})
 				return
 			}
+
+		}
+
+		if after, ok := strings.CutPrefix(path, "/echo/"); ok {
+			subpath := after
+			var encondingType string
+			if headers["Accept-Encoding"] == "gzip" || strings.Contains(headers["Accept-Encoding"], "gzip") {
+				encondingType = "gzip"
+			}
 			s.handleResponse(conn, Response{
-				statusCode: 201,
-				statusText: "Created",
+				statusCode: 200,
+				statusText: "OK",
+				headers: map[string]string{
+					"Content-Type":     "text/plain",
+					"Content-Encoding": encondingType,
+				},
+				body: subpath,
 			})
-			return
+
+		} else if path == "/user-agent" {
+			userAgent := headers["User-Agent"]
+			if userAgent == "" {
+				userAgent = "Unknown"
+			}
+			s.handleResponse(conn, Response{
+				statusCode: 200,
+				statusText: "OK",
+				headers: map[string]string{
+					"Content-Type": "text/plain",
+				},
+				body: userAgent,
+			})
+
+		} else if path != "/" {
+			s.handleResponse(conn, Response{
+				statusCode: 404,
+				statusText: "Not Found",
+			})
+		} else {
+			s.handleResponse(conn, Response{
+				statusCode: 200,
+				statusText: "OK",
+			})
 		}
-
-	}
-
-	if after, ok := strings.CutPrefix(path, "/echo/"); ok {
-		subpath := after
-		var encondingType string
-		if headers["Accept-Encoding"] == "gzip" || strings.Contains(headers["Accept-Encoding"], "gzip") {
-			encondingType = "gzip"
-		}
-		s.handleResponse(conn, Response{
-			statusCode: 200,
-			statusText: "OK",
-			headers: map[string]string{
-				"Content-Type":     "text/plain",
-				"Content-Encoding": encondingType,
-			},
-			body: subpath,
-		})
-
-	} else if path == "/user-agent" {
-		userAgent := headers["User-Agent"]
-		if userAgent == "" {
-			userAgent = "Unknown"
-		}
-		s.handleResponse(conn, Response{
-			statusCode: 200,
-			statusText: "OK",
-			headers: map[string]string{
-				"Content-Type": "text/plain",
-			},
-			body: userAgent,
-		})
-
-	} else if path != "/" {
-		s.handleResponse(conn, Response{
-			statusCode: 404,
-			statusText: "Not Found",
-		})
-	} else {
-		s.handleResponse(conn, Response{
-			statusCode: 200,
-			statusText: "OK",
-		})
 	}
 }
 
