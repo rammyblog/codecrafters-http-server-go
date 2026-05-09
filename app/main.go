@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports above (feel free to remove this!)
@@ -35,16 +36,22 @@ func main() {
 		os.Exit(1)
 	}
 	srv := &Server{rootDir: "/tmp/data/codecrafters.io/http-server-tester"}
+	var wg sync.WaitGroup
+
 	for {
 		conn, _ := l.Accept()
-		go srv.handleReq(conn)
+		wg.Add(1)
+		go srv.handleReq(conn, &wg)
 	}
 
 }
 
-func (s *Server) handleReq(conn net.Conn) {
+func (s *Server) handleReq(conn net.Conn, wg *sync.WaitGroup) {
+	defer wg.Done()
+	defer conn.Close()
 	tmp := make([]byte, 1024)
 	n, err := conn.Read(tmp)
+
 	if err != nil {
 		conn.Close()
 		return
