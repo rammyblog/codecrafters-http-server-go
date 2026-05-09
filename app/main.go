@@ -18,6 +18,7 @@ var _ = os.Exit
 
 type Server struct {
 	rootDir string
+	req     Request
 }
 
 type Response struct {
@@ -25,6 +26,14 @@ type Response struct {
 	statusText string
 	headers    map[string]string
 	body       string
+}
+
+type Request struct {
+	method  string
+	path    string
+	version string
+	headers map[string]string
+	body    string
 }
 
 func main() {
@@ -41,6 +50,10 @@ func main() {
 		conn, _ := l.Accept()
 		go srv.handleReq(conn)
 	}
+
+}
+
+func (s *Server) setRequest() {
 
 }
 
@@ -95,7 +108,7 @@ func (s *Server) handleReq(conn net.Conn) {
 		method := requestParts[0]
 		path := requestParts[1]
 
-		// version := requestParts[2]
+		version := requestParts[2]
 
 		// Parse headers (skip first line which is request line)
 		headers := make(map[string]string)
@@ -112,6 +125,13 @@ func (s *Server) handleReq(conn net.Conn) {
 			}
 		}
 
+		s.req = Request{
+			method:  method,
+			path:    path,
+			version: version,
+			headers: headers,
+			body:    body,
+		}
 		if headers["Connection"] == "Close" {
 			defer conn.Close()
 		}
@@ -267,6 +287,10 @@ func (s *Server) handleResponse(conn net.Conn, resp Response) {
 	}
 	if resp.headers["Content-Encoding"] == "gzip" {
 		resp.body = compressGzip(resp.body)
+	}
+	if s.req.headers["Connection"] == "Close" {
+		resp.headers["Connection"] = "Close"
+
 	}
 	resp.headers["Content-Length"] = fmt.Sprintf("%d", len(resp.body))
 	if _, ok := resp.headers["Content-Type"]; !ok {
