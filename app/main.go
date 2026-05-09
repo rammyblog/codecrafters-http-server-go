@@ -48,7 +48,7 @@ func main() {
 
 func (s *Server) handleReq(conn net.Conn, wg *sync.WaitGroup) {
 	defer wg.Done()
-	defer conn.Close()
+	// defer conn.Close()
 	tmp := make([]byte, 1024)
 	n, err := conn.Read(tmp)
 
