@@ -103,13 +103,27 @@ func handleReq(conn net.Conn) {
 	fmt.Printf("Body: %s\n", body)
 
 	if subpath, ok := strings.CutPrefix(path, "/files/"); ok {
-		filecontents, filesize := readFile(fmt.Sprintf("/tmp/data/codecrafters.io/http-server-tester/%s", subpath))
-		if filecontents == "" && filesize == 0 {
-			conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+		switch method {
+		case "GET":
+			filecontents, filesize := readFile(fmt.Sprintf("/tmp/data/codecrafters.io/http-server-tester/%s", subpath))
+			if filecontents == "" && filesize == 0 {
+				conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+				return
+			}
+			response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n%s", filesize, filecontents)
+			conn.Write([]byte(response))
 			return
+		case "POST":
+			err := writeFile(fmt.Sprintf("/tmp/data/codecrafters.io/http-server-tester/%s", subpath), body)
+			if err != nil {
+				conn.Write([]byte("HTTP/1.1 500  Internal Server Error\r\n\r\n"))
+
+			}
+			conn.Write([]byte("HTTP/1.1 201 Created\r\n\r\n"))
+			return
+
 		}
-		response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n%s", filesize, filecontents)
-		conn.Write([]byte(response))
+
 	}
 
 	// Handle different routes
@@ -163,4 +177,8 @@ func readFile(filename string) (string, int64) {
 	}
 
 	return fileContents, fileSize.Size()
+}
+
+func writeFile(filePath, data string) error {
+	return os.WriteFile(filePath, []byte(data), 0644)
 }
