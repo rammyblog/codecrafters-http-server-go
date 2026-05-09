@@ -132,7 +132,7 @@ func (s *Server) handleReq(conn net.Conn) {
 			headers: headers,
 			body:    body,
 		}
-		if headers["Connection"] == "Close" {
+		if headers["Connection"] == "close" {
 			defer conn.Close()
 		}
 
