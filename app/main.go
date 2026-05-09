@@ -307,10 +307,9 @@ func (s *Server) handleResponse(conn net.Conn, resp Response) {
 	}
 	builder.WriteString("\r\n")
 	builder.WriteString(resp.body)
+	conn.Write([]byte(builder.String()))
 	if close {
-		conn.Write([]byte(builder.String()))
 		conn.Close()
 	}
-	conn.Write([]byte(builder.String()))
 
 }
