@@ -42,12 +42,6 @@ func main() {
 
 }
 
-func check(e error) {
-	if e != nil {
-		panic(e)
-	}
-}
-
 func (s *Server) handleReq(conn net.Conn) {
 	tmp := make([]byte, 1024)
 	n, err := conn.Read(tmp)
