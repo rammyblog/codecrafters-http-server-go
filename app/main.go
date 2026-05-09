@@ -137,7 +137,7 @@ func (s *Server) handleReq(conn net.Conn) {
 	if after, ok := strings.CutPrefix(path, "/echo/"); ok {
 		subpath := after
 		var encondingType string
-		if headers["Accept-Encoding"] == "gzip" {
+		if headers["Accept-Encoding"] == "gzip" || strings.Contains(headers["Accept-Encoding"], "gzip") {
 			encondingType = "gzip"
 		}
 		s.handleResponse(conn, Response{
