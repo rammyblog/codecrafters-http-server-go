@@ -132,9 +132,6 @@ func (s *Server) handleReq(conn net.Conn) {
 			headers: headers,
 			body:    body,
 		}
-		if headers["Connection"] == "close" {
-			defer conn.Close()
-		}
 
 		// fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
 		// fmt.Printf("Headers: %+v\n", headers)
@@ -308,8 +305,8 @@ func (s *Server) handleResponse(conn net.Conn, resp Response) {
 	builder.WriteString("\r\n")
 	builder.WriteString(resp.body)
 	conn.Write([]byte(builder.String()))
-	// if close {
-	// 	conn.Close()
-	// }
+	if close {
+		conn.Close()
+	}
 
 }
