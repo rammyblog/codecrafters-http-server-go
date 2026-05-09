@@ -9,7 +9,7 @@ import (
 	"net"
 	"os"
 	"strings"
-	"sync"
+	"time"
 )
 
 // Ensures gofmt doesn't remove the "net" and "os" imports above (feel free to remove this!)
@@ -36,19 +36,22 @@ func main() {
 		os.Exit(1)
 	}
 	srv := &Server{rootDir: "/tmp/data/codecrafters.io/http-server-tester"}
-	var wg sync.WaitGroup
 
 	for {
 		conn, _ := l.Accept()
-		wg.Add(1)
-		go srv.handleReq(conn, &wg)
+		go srv.handleReq(conn)
 	}
 
 }
 
-func (s *Server) handleReq(conn net.Conn, wg *sync.WaitGroup) {
+func (s *Server) handleReq(conn net.Conn) {
 	defer conn.Close()
 	tmp := make([]byte, 1024)
+	if tcpConn, ok := conn.(*net.TCPConn); ok {
+		tcpConn.SetKeepAlive(true)
+		tcpConn.SetKeepAlivePeriod(30 * time.Second) // Adjust as needed
+	}
+
 	for {
 
 		n, err := conn.Read(tmp)
