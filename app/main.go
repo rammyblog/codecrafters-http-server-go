@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"compress/gzip"
 	"fmt"
 	"log"
 	"net"
@@ -13,23 +15,29 @@ import (
 var _ = net.Listen
 var _ = os.Exit
 
+type Server struct {
+	rootDir string
+}
+
+type Response struct {
+	statusCode int
+	statusText string
+	headers    map[string]string
+	body       string
+}
+
 func main() {
 	fmt.Println("Logs from your program will appear here!")
-
-	// TODO: Uncomment the code below to pass the first stage
 
 	l, err := net.Listen("tcp", "0.0.0.0:4221")
 	if err != nil {
 		fmt.Println("Failed to bind to port 4221")
 		os.Exit(1)
 	}
+	srv := &Server{rootDir: "/tmp/data/codecrafters.io/http-server-tester"}
 	for {
-		conn, err := l.Accept()
-		if err != nil {
-			fmt.Println("Error accepting: ", err.Error())
-			return
-		}
-		go handleReq(conn)
+		conn, _ := l.Accept()
+		go srv.handleReq(conn)
 	}
 
 }
@@ -40,7 +48,7 @@ func check(e error) {
 	}
 }
 
-func handleReq(conn net.Conn) {
+func (s *Server) handleReq(conn net.Conn) {
 	tmp := make([]byte, 1024)
 	n, err := conn.Read(tmp)
 	if err != nil {
@@ -81,7 +89,7 @@ func handleReq(conn net.Conn) {
 
 	method := requestParts[0]
 	path := requestParts[1]
-	version := requestParts[2]
+	// version := requestParts[2]
 
 	// Parse headers (skip first line which is request line)
 	headers := make(map[string]string)
@@ -98,51 +106,74 @@ func handleReq(conn net.Conn) {
 		}
 	}
 
-	fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
-	fmt.Printf("Headers: %+v\n", headers)
-	fmt.Printf("Body: %s\n", body)
+	// fmt.Printf("Method: %s, Path: %s, Version: %s\n", method, path, version)
+	// fmt.Printf("Headers: %+v\n", headers)
+	// fmt.Printf("Body: %s\n", body)
 
 	if subpath, ok := strings.CutPrefix(path, "/files/"); ok {
 		switch method {
 		case "GET":
-			filecontents, filesize := readFile(fmt.Sprintf("/tmp/data/codecrafters.io/http-server-tester/%s", subpath))
-			if filecontents == "" && filesize == 0 {
-				conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
-				return
-			}
-			response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n%s", filesize, filecontents)
-			conn.Write([]byte(response))
+			s.handleResponse(conn, s.serveFile(subpath))
 			return
 		case "POST":
-			err := writeFile(fmt.Sprintf("/tmp/data/codecrafters.io/http-server-tester/%s", subpath), body)
+			filePath := fmt.Sprintf("%s/%s", strings.TrimRight(s.rootDir, "/"), subpath)
+			err := writeFile(filePath, body)
 			if err != nil {
-				conn.Write([]byte("HTTP/1.1 500  Internal Server Error\r\n\r\n"))
-
+				s.handleResponse(conn, Response{
+					statusCode: 500,
+					statusText: "Internal Server Error",
+				})
+				return
 			}
-			conn.Write([]byte("HTTP/1.1 201 Created\r\n\r\n"))
+			s.handleResponse(conn, Response{
+				statusCode: 201,
+				statusText: "Created",
+			})
 			return
-
 		}
 
 	}
 
-	// Handle different routes
 	if after, ok := strings.CutPrefix(path, "/echo/"); ok {
 		subpath := after
-		response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s", len(subpath), subpath)
-		conn.Write([]byte(response))
+		var encondingType string
+		if headers["Accept-Encoding"] == "gzip" {
+			encondingType = "gzip"
+		}
+		s.handleResponse(conn, Response{
+			statusCode: 200,
+			statusText: "OK",
+			headers: map[string]string{
+				"Content-Type":     "text/plain",
+				"Content-Encoding": encondingType,
+			},
+			body: subpath,
+		})
+
 	} else if path == "/user-agent" {
 		userAgent := headers["User-Agent"]
 		if userAgent == "" {
 			userAgent = "Unknown"
 		}
-		response := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %d\r\n\r\n%s", len(userAgent), userAgent)
-		conn.Write([]byte(response))
+		s.handleResponse(conn, Response{
+			statusCode: 200,
+			statusText: "OK",
+			headers: map[string]string{
+				"Content-Type": "text/plain",
+			},
+			body: userAgent,
+		})
 
 	} else if path != "/" {
-		conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+		s.handleResponse(conn, Response{
+			statusCode: 404,
+			statusText: "Not Found",
+		})
 	} else {
-		conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+		s.handleResponse(conn, Response{
+			statusCode: 200,
+			statusText: "OK",
+		})
 	}
 }
 
@@ -181,4 +212,63 @@ func readFile(filename string) (string, int64) {
 
 func writeFile(filePath, data string) error {
 	return os.WriteFile(filePath, []byte(data), 0644)
+}
+
+func compressGzip(data string) string {
+	var buf bytes.Buffer
+
+	zw := gzip.NewWriter(&buf)
+
+	_, err := zw.Write([]byte(data))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := zw.Close(); err != nil {
+		log.Fatal(err)
+	}
+
+	return buf.String()
+}
+
+func (s *Server) serveFile(subpath string) Response {
+	filePath := fmt.Sprintf("%s/%s", strings.TrimRight(s.rootDir, "/"), strings.TrimLeft(subpath, "/"))
+	filecontents, filesize := readFile(filePath)
+	if filecontents == "" && filesize == 0 {
+		return Response{
+			statusCode: 404,
+			statusText: "Not Found",
+		}
+	}
+	return Response{
+		statusCode: 200,
+		statusText: "OK",
+		headers: map[string]string{
+			"Content-Type": "application/octet-stream",
+		},
+		body: filecontents,
+	}
+}
+
+func (s *Server) handleResponse(conn net.Conn, resp Response) {
+	if resp.headers == nil {
+		resp.headers = map[string]string{}
+	}
+	if resp.headers["Content-Encoding"] == "gzip" {
+		resp.body = compressGzip(resp.body)
+	}
+	resp.headers["Content-Length"] = fmt.Sprintf("%d", len(resp.body))
+	if _, ok := resp.headers["Content-Type"]; !ok {
+		resp.headers["Content-Type"] = "text/plain"
+	}
+	builder := strings.Builder{}
+	builder.WriteString(fmt.Sprintf("HTTP/1.1 %d %s\r\n", resp.statusCode, resp.statusText))
+	for k, v := range resp.headers {
+		if k != "" && v != "" {
+			builder.WriteString(fmt.Sprintf("%s: %s\r\n", k, v))
+		}
+	}
+	builder.WriteString("\r\n")
+	builder.WriteString(resp.body)
+	conn.Write([]byte(builder.String()))
 }
