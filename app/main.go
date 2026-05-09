@@ -288,11 +288,7 @@ func (s *Server) handleResponse(conn net.Conn, resp Response) {
 	if resp.headers["Content-Encoding"] == "gzip" {
 		resp.body = compressGzip(resp.body)
 	}
-	fmt.Println(s.req.headers)
-	if strings.ToLower(s.req.headers["Connection"]) == "close" {
-		resp.headers["Connection"] = "Close"
 
-	}
 	resp.headers["Content-Length"] = fmt.Sprintf("%d", len(resp.body))
 	if _, ok := resp.headers["Content-Type"]; !ok {
 		resp.headers["Content-Type"] = "text/plain"
@@ -306,5 +302,12 @@ func (s *Server) handleResponse(conn net.Conn, resp Response) {
 	}
 	builder.WriteString("\r\n")
 	builder.WriteString(resp.body)
+	if strings.ToLower(s.req.headers["Connection"]) == "close" {
+		resp.headers["Connection"] = "Close"
+		conn.Write([]byte(builder.String()))
+
+		conn.Close()
+	}
 	conn.Write([]byte(builder.String()))
+
 }
